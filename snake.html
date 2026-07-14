@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>贪吃蛇 · Snake</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#08080e;color:#f0ece4;font-family:'Inter','SF Pro Text','PingFang SC','Noto Sans SC',system-ui,sans-serif;display:flex;justify-content:center;align-items:center;min-height:100vh;overflow:hidden;-webkit-font-smoothing:antialiased}
+.wrap{text-align:center;padding:20px}
+h1{font-size:28px;font-weight:700;letter-spacing:-.5px;margin-bottom:4px;background:linear-gradient(135deg,#f0ece4,#f5a623);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.sub{font-size:12px;color:#6b665e;margin-bottom:16px;letter-spacing:.3px}
+.game-area{position:relative;display:inline-block;border-radius:12px;padding:4px;background:linear-gradient(135deg,rgba(245,166,35,.15),rgba(255,200,87,.05))}
+canvas{display:block;border-radius:10px;background:#0e0e16;width:400px;height:400px}
+.score-row{display:flex;justify-content:space-between;align-items:center;margin-top:12px;padding:0 4px}
+.score{font-size:14px;color:#a39e96}.score span{color:#f5a623;font-weight:700;font-size:18px}
+.controls{display:flex;gap:6px}
+.controls button{padding:6px 14px;border-radius:100px;border:1px solid rgba(255,255,255,.07);background:rgba(255,255,255,.035);color:#a39e96;font-size:11px;font-family:inherit;cursor:pointer;transition:all .25s}
+.controls button:hover{background:rgba(245,166,35,.1);border-color:#f5a623;color:#f0ece4}
+.controls button.restart{background:rgba(245,166,35,.12);border-color:#f5a623;color:#f5a623}
+#overlay{position:absolute;inset:4px;border-radius:10px;background:rgba(8,8,14,.85);backdrop-filter:blur(8px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;opacity:0;pointer-events:none;transition:opacity .4s}#overlay.show{opacity:1;pointer-events:auto}
+#overlay .big{font-size:42px;font-weight:750;color:#f5a623;letter-spacing:-1px}
+#overlay .sm{font-size:13px;color:#6b665e}
+#overlay .btn{margin-top:6px;padding:10px 28px;border-radius:100px;border:none;background:linear-gradient(135deg,#f5a623,#ffc857);color:#08080e;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;transition:all .3s}
+#overlay .btn:hover{transform:translateY(-2px);box-shadow:0 6px 20px rgba(245,166,35,.25)}
+.hint{font-size:10px;color:#5c5750;margin-top:8px;letter-spacing:.3px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🐍 贪吃蛇</h1>
+  <div class="sub">方向键控制 · 别撞墙也别咬到自己</div>
+  <div class="game-area">
+    <canvas id="gc" width="400" height="400"></canvas>
+    <div id="overlay"><div class="big" id="result">—</div><div class="sm" id="resultSub"></div><button class="btn" onclick="startGame()">开始游戏</button></div>
+  </div>
+  <div class="score-row">
+    <div class="score">长度 <span id="score">0</span></div>
+    <div class="score">最高 <span id="high">0</span></div>
+    <div class="controls"><button class="restart" onclick="startGame()">↻ 重开</button></div>
+  </div>
+  <div class="hint">↑ ↓ ← → 移动 · 空格暂停/继续</div>
+</div>
+<script>
+const S=20,C=20;const cvs=document.getElementById('gc'),ctx=cvs.getContext('2d');
+let snake,food,dir,nextDir,score,high,timer,paused,started;
+function init(){snake=[{x:10,y:10},{x:9,y:10},{x:8,y:10}];dir='right';nextDir='right';score=0;food=spawn();paused=false;started=false}
+function spawn(){let f;do{f={x:Math.floor(Math.random()*C),y:Math.floor(Math.random()*C)}}while(snake.some(s=>s.x===f.x&&s.y===f.y));return f}
+function draw(){ctx.fillStyle='#0e0e16';ctx.fillRect(0,0,400,400);ctx.shadowBlur=0;
+  snake.forEach((s,i)=>{const g=i===0?1:.8;ctx.fillStyle=i===0?'#f5a623':`rgba(245,166,35,${g})`;ctx.shadowColor=i===0?'rgba(245,166,35,.3)':'transparent';ctx.shadowBlur=i===0?8:0;const x=s.x*S+1,y=s.y*S+1,w=S-2,h=S-2;ctx.beginPath();ctx.roundRect(x,y,w,h,i===0?5:3);ctx.fill()});
+  ctx.shadowBlur=0;ctx.fillStyle='#ff6b6b';ctx.shadowColor='rgba(255,107,107,.3)';ctx.shadowBlur=6;const fx=food.x*S+2,fy=food.y*S+2,fw=S-4,fh=S-4;ctx.beginPath();ctx.roundRect(fx,fy,fw,fh,4);ctx.fill();ctx.shadowBlur=0;
+  ctx.strokeStyle='rgba(255,255,255,.02)';ctx.lineWidth=.5;for(let i=0;i<C;i++){ctx.beginPath();ctx.moveTo(i*S,0);ctx.lineTo(i*S,400);ctx.stroke();ctx.beginPath();ctx.moveTo(0,i*S);ctx.lineTo(400,i*S);ctx.stroke()}
+  document.getElementById('score').textContent=score}
+function move(){if(paused||!started)return;dir=nextDir;const h=snake[0];let nx=h.x,ny=h.y;if(dir==='right')nx++;if(dir==='left')nx--;if(dir==='up')ny--;if(dir==='down')ny++;
+  if(nx<0||nx>=C||ny<0||ny>=C||snake.some(s=>s.x===nx&&s.y===ny)){gameOver();return}
+  snake.unshift({x:nx,y:ny});if(nx===food.x&&ny===food.y){score++;food=spawn();if(score>high){high=score;localStorage.setItem('snake_high',high);document.getElementById('high').textContent=high}}else{snake.pop()}
+  draw()}
+function gameOver(){started=false;clearInterval(timer);document.getElementById('result').textContent='💀 '+score;document.getElementById('resultSub').textContent=score>=high&&score>0?'🎉 新纪录！':'再接再厉';document.getElementById('overlay').classList.add('show')}
+function startGame(){document.getElementById('overlay').classList.remove('show');if(timer)clearInterval(timer);init();draw();document.getElementById('high').textContent=high;started=true;timer=setInterval(move,130)}
+document.addEventListener('keydown',e=>{if(!started&&e.key!==' '){if(!started&&e.key.startsWith('Arrow'))startGame()}
+  if(e.key===' '){e.preventDefault();if(!started)return;paused=!paused;if(paused){document.getElementById('result').textContent='⏸';document.getElementById('resultSub').textContent='按空格继续';document.getElementById('overlay').classList.add('show')}else{document.getElementById('overlay').classList.remove('show')}return}
+  if(!started)return;const k=e.key.replace('Arrow','').toLowerCase();if(!['up','down','left','right'].includes(k))return;e.preventDefault()
+  if((k==='left'&&dir!=='right')||(k==='right'&&dir!=='left')||(k==='up'&&dir!=='down')||(k==='down'&&dir!=='up'))nextDir=k})
+high=+(localStorage.getItem('snake_high')||0);document.getElementById('high').textContent=high;init();draw();document.getElementById('result').textContent='🐍';document.getElementById('resultSub').textContent='准备好了就点开始';document.getElementById('overlay').classList.add('show');
+// Touch controls for mobile
+(function(){let sx=0,sy=0;cvs.addEventListener('touchstart',e=>{const t=e.touches[0];sx=t.clientX;sy=t.clientY},{passive:true});cvs.addEventListener('touchend',e=>{if(!started){startGame();return}const t=e.changedTouches[0];const dx=t.clientX-sx,dy=t.clientY-sy;if(Math.abs(dx)>Math.abs(dy)){if(dx>0&&dir!=='left')nextDir='right';else if(dx<0&&dir!=='right')nextDir='left'}else{if(dy>0&&dir!=='up')nextDir='down';else if(dy<0&&dir!=='down')nextDir='up'}},{passive:true})})();
+</script>
+</body>
+</html>
